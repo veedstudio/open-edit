@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import { parseUsage, renderUsage, usageLine, type Usage } from "./args.ts";
 import * as login from "./commands/login.ts";
 import * as token from "./commands/token.ts";
+import * as videoTasks from "./commands/provider-video.ts";
+import * as audioTasks from "./commands/local-audio.ts";
 import * as transcribe from "./commands/transcribe.ts";
 import * as whisper from "./commands/whisper.ts";
 import * as wordsCmd from "./commands/words.ts";
@@ -68,6 +70,10 @@ const COMMANDS: Record<string, Command> = {
     usage: token.usage,
     run: (argv) => token.token({ path: parseUsage("token", token.usage, argv).values.path }),
   },
+  "generate-video": { usage: videoTasks.videoUsage, run: videoTasks.video },
+  "talking-head": { usage: videoTasks.headUsage, run: videoTasks.head },
+  tts: { usage: audioTasks.ttsUsage, run: audioTasks.tts },
+  "clean-audio": { usage: audioTasks.cleanUsage, run: audioTasks.cleanAudio },
   transcribe: { usage: transcribe.usage, run: transcribe.transcribe },
   whisper: { usage: whisper.usage, run: whisper.whisper },
   words: { usage: wordsCmd.usage, run: wordsCmd.words },

@@ -111,6 +111,7 @@ export const usage = {
   summary: 'Re-lipsync a video to new audio (bills your own fal key; VEED login only hosts the files)',
   positionals: '<video.mp4> <audio.mp3|wav|m4a>',
   flags: {
+    provider: { type: 'string', value: '<provider>', help: 'Use a configured API. With no selection the original fal and VEED hosting route is retained' },
     out: { type: 'string', value: '<path>', help: 'Output file (default runs/<key>/lipsync.mp4)' },
   },
   // The skill has the price quoted before the first paid call, and the run itself names it only once it
@@ -133,6 +134,15 @@ export async function lipsync(argv: string[]): Promise<number> {
     return 1;
   }
   const outPath = values.out ?? join(runsDir(), runKeyOf(videoPath), 'lipsync.mp4');
+
+  const { createProviderRegistry } = await import('../providers/builtins.ts');
+  const registry = createProviderRegistry();
+  if (values.provider !== undefined || registry.config.providers.lipsync || registry.config.fallback.enabled) {
+    const input = { videoPath, audioPath, outputPath: outPath, runDir: join(runsDir(), runKeyOf(videoPath)) };
+    const { provider } = await registry.resolve({ task: 'lipsync', input }, values.provider);
+    console.log((await provider.lipsync(input)).videoPath);
+    return 0;
+  }
 
   const token = await resolveVeedToken();
   if (!token) {

@@ -41,3 +41,9 @@ plans/
 __pycache__/
 
 internal/packaging/out/
+
+# Machine-specific AI provider selection
+openedit.config.json
+
+# Local Python model environments
+.venv/

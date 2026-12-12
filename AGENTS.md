@@ -50,7 +50,13 @@ A map for changing this repo. Making a video is the `open-edit` skill's job:
 ## Rules
 - Authored pages render in Chrome through `openedit render`.
 
-## Transcription providers
+## AI providers
+Resolve tasks through `cli/src/providers/builtins.ts` and the registry. Keep the routing
+table in `.claude/skills/open-edit/SKILL.md` aligned with `providers/config.ts`.
+Use VEED quotes only for VEED operations. See `docs/external-providers.md` for
+external billing and `openedit.config.example.json` for per-task selection.
+
+## Transcription providers without configured routing
 `runs/<key>/transcript.json` is the only seam: anything that writes that shape is a provider. There is
 no default: on a cold start the user chooses (`TRANSCRIPTION.md`), and the choice is recorded in
 `$OPEN_EDIT_ROOT/.open-edit-prefs.json` by `openedit transcribe --record <provider> [--model <id>]`.

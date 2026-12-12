@@ -31,7 +31,6 @@ import { createExclusive, processAlive, writeAtomic } from '../providers/exclusi
 import { buyerRunning, jobKey } from '../providers/queue-ledger.ts';
 import { refreshingHttp } from '../veed/http.ts';
 import { resolveVeedToken } from '../veed/resolve-token.ts';
-import { DEFAULT_WORKSPACE_PATH, rememberedWorkspace } from '../veed/workspace-store.ts';
 import { pickProjectWorkspace } from '../veed/workspace.ts';
 
 export const FAL_BG_REMOVAL_FAST_MODEL = 'veed/video-background-removal/fast';
@@ -481,6 +480,7 @@ export const usage = {
   summary: "Remove a video's background (free VEED route by default; --fal or --fast buys a fal model on your own key)",
   positionals: '<video.mp4>',
   flags: {
+    provider: { type: 'string', value: '<provider>', help: 'Select a configured background removal provider' },
     'mask-only': { type: 'boolean', help: 'Write the alpha mask only, not the composited video' },
     fal: { type: 'boolean', help: "Buy fal's full model on your own fal key (cost stated before it runs); without --fal or --fast nothing is bought" },
     fast: { type: 'boolean', help: "fal's fast model instead of the free VEED route; bills your own fal key" },
@@ -504,27 +504,46 @@ export async function backgroundRemoval(argv: string[]): Promise<number> {
   }
   const outPath = values.out ?? join(runsDir(), runKeyOf(videoPath), 'background-removed.mp4');
 
-  const token = await resolveVeedToken();
-  if (!token && values.fast) {
-    noTokenHelp();
-    return 1;
+  const log = (m: string) => console.log(`[bg-removal] ${m}`);
+  const input = {
+    inputPath: videoPath, outputPath: outPath, workspaceId: values.workspace, maskOnly: values['mask-only'],
+    refineForegroundEdges: values['no-refine'] ? false : undefined,
+  };
+  const options = {
+    videoPath, outPath, workspaceId: values.workspace, maskOnly: input.maskOnly, fast: values.fast,
+    fal: values.fal, refineForegroundEdges: input.refineForegroundEdges,
+  };
+  let out: string;
+  if (values.fast || values.fal) {
+    if (values.provider !== undefined) throw new Error('Use --provider or --fast/--fal separately');
+    if (values.fast && !await resolveVeedToken()) {
+      noTokenHelp();
+      return 1;
+    }
+    const http = values.fast ? refreshingHttp(async () => {
+      const token = await resolveVeedToken();
+      if (!token) throw new Error('VEED login expired. Run openedit login');
+      return token;
+    }) : undefined;
+    out = await removeBackground({ http, readVideoBytes, log }, options);
+  } else {
+    const { createProviderRegistry } = await import('../providers/builtins.ts');
+    const registry = createProviderRegistry({ log });
+    if (!values.provider && !registry.config.providers.removeBackground && !registry.config.fallback.enabled
+        && !await resolveVeedToken()) {
+      // Preserve the original free route refusal and its pricing advice.
+      throw refusal({ readVideoBytes, log }, options, 'there is no VEED login on this machine');
+    }
+    const { provider } = await registry.resolve({ task: 'removeBackground', input }, values.provider);
+    if (!values.out && !['veed', 'local-python'].includes(provider.name)) {
+      const ext = /\.(png|jpe?g|webp)$/i.test(videoPath) ? '.png' : input.maskOnly ? '.mp4' : '.webm';
+      input.outputPath = outPath.replace(/\.mp4$/, ext);
+    }
+    const result = await provider.removeBackground(input);
+    out = result.outputPath;
+    if (provider.name !== 'veed') log('wrote ' + out);
+    if (result.kind === 'image') return 0;
   }
-  const http = token
-    ? refreshingHttp(async () => {
-      const t = await resolveVeedToken();
-      if (!t) throw new Error('VEED login expired mid-run — re-run: npx @veedstudio/openedit-cli login');
-      return t;
-    })
-    : undefined;
-
-  const out = await removeBackground(
-    { http, readVideoBytes, rememberedWorkspace: () => rememberedWorkspace(DEFAULT_WORKSPACE_PATH, (m) => console.error(`[bg-removal] ${m}`)), log: (m) => console.log(`[bg-removal] ${m}`) },
-    {
-      videoPath, outPath, workspaceId: values.workspace, maskOnly: values['mask-only'], fast: values.fast,
-      fal: values.fal,
-      refineForegroundEdges: values['no-refine'] ? false : undefined,
-    },
-  );
   // Beside the cut-out, so a page that lays it over graphics previews in a browser as it renders.
   if (!values['mask-only']) {
     const script = join(dirname(out), 'speaker.js');

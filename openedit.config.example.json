@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "providers": {
+    "transcribe": "local-python",
+    "tts": "local-python",
+    "removeBackground": "local-python",
+    "cleanAudio": "local-python",
+    "lipsync": "fal",
+    "talkingHead": "veed"
+  },
+  "local-python": {
+    "device": "cpu",
+    "transcribe": { "engine": "whisperx", "model": "medium" },
+    "tts": { "engine": "kokoro" },
+    "removeBackground": { "engine": "rembg", "model": "u2net" },
+    "cleanAudio": { "engine": "ffmpeg", "filter": "afftdn" }
+  },
+  "openai-compat": {
+    "baseUrl": "https://api.openai.com/v1",
+    "models": { "transcribe": "whisper-1", "tts": "gpt-4o-mini-tts" }
+  },
+  "fal": {
+    "baseUrl": "https://queue.fal.run",
+    "models": { "lipsync": "veed/lipsync/v2", "removeBackground": "veed/video-background-removal" }
+  },
+  "replicate": {
+    "baseUrl": "https://api.replicate.com/v1",
+    "models": {}
+  },
+  "openrouter": {
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "models": {}
+  },
+  "external-api": {
+    "baseUrl": "http://127.0.0.1:8000",
+    "apiKeyEnv": "EXTERNAL_API_KEY",
+    "models": { "cleanAudio": "denoise" },
+    "endpoints": { "cleanAudio": "v1/enhance" },
+    "fields": { "cleanAudio": { "audio": "source" } },
+    "resultPaths": { "cleanAudio": "files.0.url" }
+  },
+  "fallback": {
+    "enabled": true,
+    "order": ["local-python", "fal", "veed"],
+    "allowCloudUpload": false,
+    "allowPaidFallback": false
+  }
+}

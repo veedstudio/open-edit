@@ -11,6 +11,7 @@
 // A JOB THAT WAS ACCEPTED HAS BEEN PAID FOR. The queue takes the money when it accepts the request,
 // so a submit that times out or 502s may still have cost something. The job id is written down before
 // the first poll, so a lost connection is recoverable instead of being paid for twice.
+import { providerEnv } from './environment.ts';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -541,7 +542,11 @@ export class NoFalKey extends Error {}
  */
 export function falKey(env: NodeJS.ProcessEnv = process.env): string {
   // NoFalKey when none is set anywhere; any other error is a key that is set and cannot be read.
-  const direct = env.FAL_KEY ?? env.FAL_API_KEY;
+  if (env === process.env && !env.FAL_KEY && !env.FAL_API_KEY && !env.OPEN_EDIT_FAL_KEY_FILE) {
+    const project = providerEnv();
+    env = { FAL_KEY: project.FAL_KEY, FAL_API_KEY: project.FAL_API_KEY };
+  }
+  const direct = env.FAL_KEY?.trim() || env.FAL_API_KEY;
   if (direct?.trim()) return direct.trim();
 
   const file = env.OPEN_EDIT_FAL_KEY_FILE;
