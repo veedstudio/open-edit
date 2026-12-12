@@ -292,6 +292,10 @@ export async function generateSet(argv: string[]): Promise<number> {
   const spending = rest.includes('--yes');
   const args = parseArgs(spending || rest.includes('--script') ? rest : [...rest, '--script', 'set']);
   const shots = shotsFile ? parseShots(await readFile(shotsFile, 'utf8')) : undefined;
+  if (!args.resume && args.abandon === undefined) {
+    const { checkFabricSelection } = await import('../providers/veed.ts');
+    checkFabricSelection();
+  }
   const result = await runSet({ ...args, shots }, realDeps());
   if (result.status === 'workspace-required' || result.status === 'no-token') return 1;
   return 0;

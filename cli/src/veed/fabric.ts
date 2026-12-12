@@ -404,26 +404,8 @@ export async function confirmVideo(http: VeedHttp, req: VideoRequest): Promise<F
 const SPEECH_INTERVAL_MS = 1000;
 const SPEECH_MAX_ATTEMPTS = 60;
 
-// THIS IS THE CALL THAT SPENDS. It is several requests rather than one, and the money moves partway
-// through: synthesis bills first, the generation bills second. So everything before it must already be
-// recoverable — commands/generate.ts writes its charge record before calling this, which is exactly right.
-export async function createVideo(http: VeedHttp, req: VideoRequest, deps: FabricDeps = {}): Promise<FabricJob> {
-  const operation = 'createVideo';
-  describePresenter(operation, req);
-  // Only the id is needed here — the NAME is a confirmation concern — so a workspace the caller already
-  // named costs no request. That matters: generate.ts reads the balance immediately before this call, and
-  // an extra round trip in between would put time, and any other billing, inside the measurement.
-  const workspaceId = req.workspaceId ?? (await resolveWorkspace(http, req)).id;
-
-  const spaceId = await getDefaultSpace(http, workspaceId);
-  const projectId = await createProject(http, {
-    name: `${req.script.slice(0, 40)}...`,
-    workspaceId,
-    spaceId,
-  });
-
-  const imageAssetId = await resolveImageAsset(http, deps, req, workspaceId, projectId);
-
+/** Shared synthesis stage. Call only after the caller's spending gate. */
+export async function createSpeech(http: VeedHttp, workspaceId: string, projectId: string, req: Pick<VideoRequest, 'script' | 'voiceId'>) {
   // An EMPTY audio asset plus a signed URL: the TTS route renders the mp3 into that URL server-side, so
   // no audio bytes are uploaded from here either.
   const tts = await createUploadableAsset(http, {
@@ -458,10 +440,34 @@ export async function createVideo(http: VeedHttp, req: VideoRequest, deps: Fabri
     maxAttempts: SPEECH_MAX_ATTEMPTS,
   });
 
+  return { assetId: tts.asset.id, speechId, duration: speech.duration };
+}
+
+// THIS IS THE CALL THAT SPENDS. It is several requests rather than one, and the money moves partway
+// through: synthesis bills first, the generation bills second. So everything before it must already be
+// recoverable — commands/generate.ts writes its charge record before calling this, which is exactly right.
+export async function createVideo(http: VeedHttp, req: VideoRequest, deps: FabricDeps = {}): Promise<FabricJob> {
+  const operation = 'createVideo';
+  describePresenter(operation, req);
+  // Only the id is needed here — the NAME is a confirmation concern — so a workspace the caller already
+  // named costs no request. That matters: generate.ts reads the balance immediately before this call, and
+  // an extra round trip in between would put time, and any other billing, inside the measurement.
+  const workspaceId = req.workspaceId ?? (await resolveWorkspace(http, req)).id;
+
+  const spaceId = await getDefaultSpace(http, workspaceId);
+  const projectId = await createProject(http, {
+    name: `${req.script.slice(0, 40)}...`,
+    workspaceId,
+    spaceId,
+  });
+
+  const imageAssetId = await resolveImageAsset(http, deps, req, workspaceId, projectId);
+
+  const speech = await createSpeech(http, workspaceId, projectId, req);
   const jobId = await createGeneration(http, {
     prompt: req.script,
     assetId: imageAssetId,
-    audioAssetId: tts.asset.id,
+    audioAssetId: speech.assetId,
     projectId,
     workspaceId,
   });

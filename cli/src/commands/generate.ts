@@ -1172,6 +1172,10 @@ export function realDeps(): GenerateDeps {
 
 export async function generate(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
+  if (!args.resume && args.abandon === undefined) {
+    const { checkFabricSelection } = await import('../providers/veed.ts');
+    checkFabricSelection();
+  }
   const result = await run(args, realDeps());
   if (result.status === 'no-token') {
     noTokenHelp();

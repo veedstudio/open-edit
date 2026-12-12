@@ -115,6 +115,8 @@ function isWorkspaceDir(dir: string): boolean {
   // that itself depends on this package.
   if (dir.split(sep).includes("node_modules")) return false;
   if (existsSync(join(dir, ".open-edit-prefs.json"))) return true;
+  // A user-wide provider configuration must not turn every descendant of home into a project.
+  if (dir !== resolve(homedir()) && existsSync(join(dir, "openedit.config.json"))) return true;
   // A checkout of this package is its own workspace, so a contributor's runs stay in the checkout.
   if (isOpenEditCheckout(dir)) return true;
   const pkg = readPackageJson(dir);

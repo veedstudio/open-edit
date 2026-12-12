@@ -9,6 +9,9 @@
   },
   "files": [
     "cli/dist",
+    "python-worker/*.py",
+    "python-worker/pyproject.toml",
+    "python-worker/README.md",
     ".claude/skills/open-edit",
     "LICENSE",
     "NOTICE"

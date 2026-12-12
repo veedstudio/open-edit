@@ -1,5 +1,11 @@
 # open-edit: transcription (provider choice, login and failures)
 
+Resolve `transcribe` in `SKILL.md` first. With a configured provider or eligible fallback,
+run `transcribe` directly. Keep the recorded preferences unchanged. Only VEED needs
+VEED login and workspace credits. For local or external failures follow that provider's
+setup error. The recorded-choice and cold-start instructions below apply only when
+no explicit, configured or fallback route resolves.
+
 Read this whole file when `$OPEN_EDIT_ROOT/.open-edit-prefs.json` records no provider, a command reports
 "No VEED login found", or a transcription run fails. `SKILL.md` carries the commands for a recorded provider.
 

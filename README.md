@@ -46,10 +46,19 @@ npx @veedstudio/openedit-cli token
 Exits non-zero when no login is stored. `--path` prints the token store
 location instead of a token.
 
+### AI providers
+
+Choose providers per task in [openedit.config.json](openedit.config.example.json).
+For example, `{"providers":{"tts":"local-python","transcribe":"openai-compat"}}`
+keeps speech synthesis local and sends transcription to the configured speech API.
+See [external providers](docs/external-providers.md) for keys, model IDs and billing.
+Only VEED operations use VEED credits. The [skill](.claude/skills/open-edit/SKILL.md)
+lists command defaults, environment overrides and fallback permissions.
+
 ### transcribe
 
-Transcribe videos, writing `runs/<key>/transcript.json`. The provider is the
-user's choice, recorded once with `--record`: a bare `transcribe video.mp4` runs
+Transcribe videos, writing `runs/<key>/transcript.json`. Without configured routing, the provider is
+recorded once with `--record`: a bare `transcribe video.mp4` runs
 the recorded one (and refuses, saying why, when nothing usable is recorded), and
 `--provider` names another for one run. Locally with WhisperX (free, offline,
 nothing billed anywhere):
@@ -123,7 +132,10 @@ deterministic character/voice pair for a run key (listing costs nothing).
 ### background-removal / lipsync
 
 Remove a video's background, or re-lipsync a video to a new audio track.
-Background removal tries VEED's free route first; when that route cannot run,
+Set `providers.removeBackground` or `providers.lipsync`, or pin a supported
+provider with `--provider`. Configured APIs can charge for either operation.
+The following describes the legacy routes with no selection or fallback.
+Background removal tries VEED's free route first. When that route cannot run,
 it stops having spent nothing and prints what fal's model would cost and the
 command to run with `--fal`. Only `--fal` (the full model, uploaded to fal's own
 storage) or `--fast` (fal's fast model) buys anything, and lipsync always goes
@@ -252,7 +264,10 @@ A page can lay a graphic behind the speaker: its stage holds three layers,
 marked `data-behind`, and `<div data-layer="front">`, and `render` draws a
 cut-out of the speaker between behind and front. The stage names that cut-out
 (`data-cutout="<file>"`, what `background-removal` writes), or names none.
-With none, or one that is not there, and `OPEN_EDIT_SPEAKER_CUTOUT=1` in the
+For automatic cut-outs, `providers.removeBackground=local-python` selects
+local processing. For providers other than local Python or fal, supply
+`data-cutout` explicitly. The following describes fal or an unset selection.
+With no usable cut-out and `OPEN_EDIT_SPEAKER_CUTOUT=1` in the
 environment, `render` makes it: it finds the frames a `data-behind` graphic is
 on screen in, and draws the cut-out in those frames alone. What it has not
 kept of the clip's frames under them (the `--footage` file, else the one video

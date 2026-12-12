@@ -17,6 +17,7 @@ import { pictureDurationOf, probeSquareSize, probeVideoSpan, SDR_MATRICES } from
 import { processAlive, tmpName, writeAtomic } from '../providers/exclusive-files.ts';
 import { authHeaders, queueUrls, realHttp, REQUEST_TIMEOUT_MS, type Http } from '../providers/fal.ts';
 import { FalCommandFailed, runFalCommand, type Runner } from '../providers/fal-command.ts';
+import { loadProviderConfig } from '../providers/config.ts';
 import { falRoute, type FalRoute } from '../providers/fal-route.ts';
 import { errorText } from '../proxy.ts';
 import { runKeyOf } from '../resolve-video.ts';
@@ -445,7 +446,15 @@ export async function cutoutFor(clip: Footage, shown: Run[], say: (line: string)
   const folder = clipFolder(clip.file, 'cutout');
   const name = basename(clip.file);
   const size = { width: clip.width, height: clip.height };
-  const now: MadeOf = { clip: contentId(clip.file, mediaCache()), model: FAL_BG_REMOVAL_FAST_MODEL, refine: true, fps: fpsLabel(clip.fps), ...size };
+  const config = loadProviderConfig({ env: deps.env });
+  const selected = config.providers.removeBackground;
+  const local = selected === 'local-python';
+  if (selected && !local && selected !== 'fal') {
+    return { none: 'Use background-removal with ' + selected + ' and supply its output as data-cutout' };
+  }
+  const settings = config.settings.get('local-python');
+  const model = local ? 'local-python:' + JSON.stringify(settings?.removeBackground ?? {}) : FAL_BG_REMOVAL_FAST_MODEL;
+  const now: MadeOf = { clip: contentId(clip.file, mediaCache()), model, refine: true, fps: fpsLabel(clip.fps), ...size };
   let { kept, others } = keptIn(folder, now);
   if (others) say(`${others} stretch(es) of a cut-out kept in ${folder} are not used (not made for this clip as its bytes are now, or not as a cut-out is made now)`);
   const asked = overCap(merged(shown), clip.fps, false);
@@ -468,18 +477,22 @@ export async function cutoutFor(clip: Footage, shown: Run[], say: (line: string)
       }
       return { none: `the model's answer for ${span(r, clip.fps)} was refused before (${why}), and the same stretch is not bought again while the clip and the model are the same: remove ${record} to send it again` };
     }
-    const route = (deps.route ?? falRoute)(deps.env);
-    if (route.how === 'none') return { none: route.why };
+    const route = local ? null : (deps.route ?? falRoute)(deps.env);
+    if (route?.how === 'none') return { none: route.why };
     const count = frames(buy);
-    const estimate = estimateOf(buy.map((r) => r.to - r.from));
-    const { usdPerUnit, framesPerUnit, refine } = FAL_BG_REMOVAL_FAST_UNITS;
-    // Said before the call, since the call is where the fal account is charged.
-    say(`making a cut-out of the speaker for ${seconds(count, clip.fps).toFixed(1)} s of ${name} (${count} frames in ${buy.length} stretch${buy.length > 1 ? 'es' : ''}: `
-      + `${spans(buy, clip.fps)}) with ${FAL_BG_REMOVAL_FAST_MODEL}, `
-      + `${route.how === 'key' ? 'on the fal account of the fal key this run reads, never on a VEED workspace'
-        : 'through the fal command the environment gives in place of a key, which prices and approves it and bills as that environment arranges'}. `
-      + `An estimate, not a charge: about $${estimate.usd.toFixed(4)} (${estimate.units} unit(s) at fal's listed $${usdPerUnit} per ${framesPerUnit} frames, `
-      + `${refine} unit(s) per ${framesPerUnit} frames with edge refinement on, each stretch rounded up). Each answer is waited for up to ${WAIT_MS / 60_000} minutes`);
+    if (!route) {
+      say('Making a local cut-out with rembg for ' + count + ' frames');
+    } else {
+      const estimate = estimateOf(buy.map((r) => r.to - r.from));
+      const { usdPerUnit, framesPerUnit, refine } = FAL_BG_REMOVAL_FAST_UNITS;
+      // Said before the call, since the call is where the fal account is charged.
+      say(`making a cut-out of the speaker for ${seconds(count, clip.fps).toFixed(1)} s of ${name} (${count} frames in ${buy.length} stretch${buy.length > 1 ? 'es' : ''}: `
+        + `${spans(buy, clip.fps)}) with ${FAL_BG_REMOVAL_FAST_MODEL}, `
+        + `${route.how === 'key' ? 'on the fal account of the fal key this run reads, never on a VEED workspace'
+          : 'through the fal command the environment gives in place of a key, which prices and approves it and bills as that environment arranges'}. `
+        + `An estimate, not a charge: about $${estimate.usd.toFixed(4)} (${estimate.units} unit(s) at fal's listed $${usdPerUnit} per ${framesPerUnit} frames, `
+        + `${refine} unit(s) per ${framesPerUnit} frames with edge refinement on, each stretch rounded up). Each answer is waited for up to ${WAIT_MS / 60_000} minutes`);
+    }
     const began = Date.now();
     const took = () => `${Math.round((Date.now() - began) / 1000)} s`;
     const sent: Sent[] = [];
@@ -523,7 +536,18 @@ export async function cutoutFor(clip: Footage, shown: Run[], say: (line: string)
       say(`the cut-out of ${span(s, clip.fps)} came back in ${took()}${answer.requestId ? ` (request ${answer.requestId})` : ''} with the ${s.to - s.from} frame(s) sent${billed}; kept at ${file}`);
     };
     try {
-      await (deps.model ?? runModel)(sent, { runDir: join(runsDir(), runKeyOf(clip.file)), dir: answersDir, route, log: say, http: deps.http, run: deps.run, sleep: deps.sleep }, take);
+      if (route) {
+        await (deps.model ?? runModel)(sent, { runDir: join(runsDir(), runKeyOf(clip.file)), dir: answersDir, route, log: say, http: deps.http, run: deps.run, sleep: deps.sleep }, take);
+      } else {
+        const { LocalPythonProvider } = await import('../providers/local-python.ts');
+        const provider = new LocalPythonProvider(settings);
+        for (const [i, part] of sent.entries()) {
+          const answer = await provider.removeBackground({
+            inputPath: part.file, outputPath: join(answersDir, part.name + '.webm'),
+          }).catch(e => { throw new CutoutFailed(errorText(e)); });
+          take(i, { file: answer.outputPath });
+        }
+      }
     } catch (e) {
       if (!(e instanceof CutoutFailed)) throw e;
       failed.push(e.message);

@@ -1,5 +1,10 @@
 # open-edit: Fabric presenters
 
+Use this guide only for VEED. Resolve `talkingHead` in `SKILL.md` first. With an
+external selection use `talking-head` and that provider's pricing. Skip all Fabric login,
+quote and credit steps. The VEED commands `generate` and `generate-set` require
+a VEED selection or the legacy default.
+
 Read this whole file before the first Fabric command. Fabric turns a script into a talking-head clip,
 billed to one of the user's VEED workspaces; the clip then enters like footage the user brought.
 

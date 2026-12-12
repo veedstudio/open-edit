@@ -1,0 +1,11 @@
+[project]
+name = "openedit-python-worker"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+tts = ["kokoro", "soundfile"]
+japanese = ["kokoro", "soundfile", "misaki[ja]"]
+background = ["rembg[cpu]", "pillow"]
+transcription = ["whisperx"]
